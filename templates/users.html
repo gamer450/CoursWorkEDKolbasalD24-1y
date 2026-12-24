@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Пользователи</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 16px 32px;
+                 display: flex; justify-content: space-between; align-items: center; }
+        header nav a { color: #cbd5e1; text-decoration: none; margin-left: 18px; font-size: 14px; }
+        .container { max-width: 900px; margin: 24px auto; padding: 0 24px; }
+        table { width: 100%; border-collapse: collapse; background: white;
+                border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; font-size: 12px; color: #475569; text-transform: uppercase; }
+        select, button { padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; }
+        button { background: #0f172a; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Управление пользователями</h1>
+    <nav>
+        <a href="/dashboard">Дашборд</a>
+        <a href="/measurements">Замеры</a>
+        <a href="/admin/users">Пользователи</a>
+        <a href="/about">Об авторе</a>
+        <a href="/logout">Выход ({{ user.username }})</a>
+    </nav>
+</header>
+
+<div class="container">
+    <table>
+        <thead><tr><th>ID</th><th>Логин</th><th>Роль</th><th>Изменить роль</th></tr></thead>
+        <tbody>
+        {% for u in users %}
+        <tr>
+            <td>{{ u.id }}</td>
+            <td>{{ u.username }}</td>
+            <td>{{ u.role }}</td>
+            <td>
+                <form method="post" action="/admin/users/change_role" style="display:flex; gap:8px;">
+                    <input type="hidden" name="user_id" value="{{ u.id }}">
+                    <select name="role">
+                        <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
+                        <option value="dispatcher" {% if u.role == 'dispatcher' %}selected{% endif %}>dispatcher</option>
+                        <option value="analyst" {% if u.role == 'analyst' %}selected{% endif %}>analyst</option>
+                        <option value="auditor" {% if u.role == 'auditor' %}selected{% endif %}>auditor</option>
+                    </select>
+                    <button type="submit">Сохранить</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>
