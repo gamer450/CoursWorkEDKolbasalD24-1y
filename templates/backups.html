@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Бэкапы</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 16px 32px;
+                 display: flex; justify-content: space-between; align-items: center; }
+        header nav a { color: #cbd5e1; text-decoration: none; margin-left: 18px; font-size: 14px; }
+        .container { max-width: 900px; margin: 24px auto; padding: 0 24px; }
+        .card { background: white; padding: 20px; border-radius: 10px; margin-bottom: 16px; }
+        button { padding: 8px 14px; background: #0f172a; color: white; border: none;
+                 border-radius: 6px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; font-size: 12px; color: #475569; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Резервное копирование</h1>
+    <nav>
+        <a href="/dashboard">Дашборд</a>
+        <a href="/admin/backups">Бэкапы</a>
+        <a href="/audit">Аудит</a>
+        <a href="/logout">Выход ({{ user.username }})</a>
+    </nav>
+</header>
+
+<div class="container">
+    <div class="card">
+        <a href="/admin/backup"><button>Создать полный бэкап</button></a>
+        <form method="post" action="/admin/cleanup" style="margin-top: 12px; display:flex; gap:8px; align-items:center;">
+    <span style="font-size:13px; color:#475569;">Удалить замеры старше</span>
+    <input name="days" type="number" value="90" min="1" style="width:80px; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+    <span style="font-size:13px; color:#475569;">дней</span>
+    <button type="submit">Очистить</button>
+</form>
+        <p style="font-size: 13px; color: #64748b; margin-top: 12px;">
+            Бэкап сохраняется в папку <code>backups/</code> вместе с контрольной суммой SHA-256.
+        </p>
+    </div>
+
+    <table>
+        <thead><tr><th>Файл</th><th>SHA-256 (начало)</th><th>Действие</th></tr></thead>
+        <tbody>
+        {% for i in items %}
+        <tr>
+            <td>{{ i.name }}</td>
+            <td><code>{{ i.sha }}</code></td>
+            <td>
+                <form method="post" action="/admin/restore" style="display:inline;">
+                    <input type="hidden" name="filename" value="{{ i.name }}">
+                    <button type="submit">Восстановить</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3">Бэкапов пока нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

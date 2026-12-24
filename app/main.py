@@ -220,3 +220,57 @@ def about(request: Request, db: Session = Depends(get_db)):
 @app.exception_handler(404)
 async def not_found(request: Request, exc):
     return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
+import glob
+
+@app.get("/admin/backups", response_class=HTMLResponse)
+def backups_page(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    files = sorted(glob.glob("backups/backup_*.db"), reverse=True)
+    items = []
+    for f in files[:20]:
+        sha_file = f.replace(".db", ".sha256")
+        sha = open(sha_file).read().strip() if os.path.exists(sha_file) else "—"
+        items.append({"name": os.path.basename(f), "sha": sha[:16] + "..."})
+    return templates.TemplateResponse("backups.html", {
+        "request": request, "user": user, "items": items
+    })
+
+
+@app.post("/admin/restore")
+def restore_backup(request: Request, filename: str = Form(...),
+                   db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    src = os.path.join("backups", os.path.basename(filename))
+    if not os.path.exists(src):
+        raise HTTPException(status_code=404, detail="Бэкап не найден")
+    shutil.copy(src, "logistics.db")
+    db.add(AuditLog(user_id=user.id, action="restore_backup", details=filename))
+    db.commit()
+    return RedirectResponse("/admin/backups", status_code=302)
+
+
+@app.get("/audit", response_class=HTMLResponse)
+def audit_page(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin", "auditor"])
+    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(200).all()
+    return templates.TemplateResponse("audit.html", {
+        "request": request, "user": user, "logs": logs
+    })
+from datetime import timedelta
+
+@app.post("/admin/cleanup")
+def cleanup_old(request: Request, days: int = Form(90), db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    cutoff = datetime.utcnow() - timedelta(days=days)
+    old = db.query(Measurement).filter(Measurement.created_at < cutoff).all()
+    count = len(old)
+    for m in old:
+        db.delete(m)
+    db.add(AuditLog(user_id=user.id, action="retention_cleanup",
+                    details=f"deleted {count} records older than {days} days"))
+    db.commit()
+    return RedirectResponse("/admin/backups", status_code=302)
