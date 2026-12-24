@@ -41,6 +41,7 @@
         <a href="/measurements">Замеры</a>
         <a href="/recommendations">Рекомендации</a>
         <a href="/about">Об авторе</a>
+        {% if user.role == 'admin' %}<a href="/admin/users">Пользователи</a>{% endif %}
         <a href="/logout">Выход ({{ user.username }})</a>
     </nav>
 </header>
@@ -49,7 +50,7 @@
     <div class="cards">
         <div class="card">
             <h3>Индекс токсичности</h3>
-            <div class="value" id="toxicity" style="color: #dc2626;">{{ m.toxicity_index }}</div>
+            <div class="value" style="color: #dc2626;">{{ m.toxicity_index }}</div>
             <div class="sub">0 — идеально, 10 — критично</div>
         </div>
         <div class="card">
@@ -65,6 +66,11 @@
             <div class="value">{{ m.slow_count }}</div>
             <div class="sub">доля {{ m.slow_pct }}%</div>
         </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 24px;">
+        <h3>Стоимость и энергопотребление</h3>
+        <div id="economics" style="font-size: 14px; color: #475569;">Загрузка...</div>
     </div>
 
     <div class="chart-row">
@@ -108,6 +114,14 @@ async function load() {
                          backgroundColor: '#10b981' }]
         }
     });
+
+    const ec = await fetch('/api/economics').then(r => r.json());
+    document.getElementById('economics').innerHTML = `
+        <p>Энергопотребление: <b>${ec.energy_kwh} кВт·ч</b>,
+           из них на «медленные» данные: <b>${ec.wasted_energy_kwh} кВт·ч (${ec.wasted_energy_pct}%)</b></p>
+        <p>Стоимость хранения: <b>${ec.cost_rub} ₽/мес</b>,
+           из них на избыточные/медленные: <b>${ec.wasted_cost_rub} ₽/мес</b></p>
+    `;
 
     const rows = await fetch('/api/recent').then(r => r.json());
     document.getElementById('rows').innerHTML = rows.map(r => `
