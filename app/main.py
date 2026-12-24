@@ -11,6 +11,8 @@ from passlib.context import CryptContext
 from app.database import engine, get_db
 from app.models import Base, User, Measurement, AuditLog
 from app.analytics import compute_metrics
+from app.economics import compute_economics
+from app.cache import cache_set, cache_get, cache_stats
 
 Base.metadata.create_all(bind=engine)
 
@@ -19,7 +21,6 @@ templates = Jinja2Templates(directory="templates")
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
-# ---------- ВСПОМОГАТЕЛЬНЫЕ ----------
 def get_user(request: Request, db: Session):
     uid = request.cookies.get("user_id")
     if not uid:
@@ -32,7 +33,6 @@ def require_role(user, roles):
         raise HTTPException(status_code=403, detail="Доступ запрещён")
 
 
-# ---------- АВТОРИЗАЦИЯ ----------
 @app.get("/", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse("login.html", {"request": request})
@@ -57,7 +57,6 @@ def logout():
     return resp
 
 
-# ---------- ДАШБОРД ----------
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard(request: Request, db: Session = Depends(get_db)):
     user = get_user(request, db)
@@ -69,10 +68,24 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     })
 
 
-# ---------- API ДЛЯ ГРАФИКОВ ----------
 @app.get("/api/metrics")
 def api_metrics(db: Session = Depends(get_db)):
-    return compute_metrics(db)
+    cached = cache_get("metrics")
+    if cached is not None:
+        return cached
+    m = compute_metrics(db)
+    cache_set("metrics", m, ttl_seconds=60)
+    return m
+
+
+@app.get("/api/cache")
+def api_cache():
+    return cache_stats()
+
+
+@app.get("/api/economics")
+def api_economics(db: Session = Depends(get_db)):
+    return compute_economics(db)
 
 
 @app.get("/api/recent")
@@ -84,7 +97,6 @@ def api_recent(db: Session = Depends(get_db)):
             for r in rows]
 
 
-# ---------- ТАБЛИЦА, ПОИСК, СОРТИРОВКА ----------
 @app.get("/measurements", response_class=HTMLResponse)
 def measurements_page(request: Request, db: Session = Depends(get_db),
                       data_type: str = "", source: str = "",
@@ -135,7 +147,6 @@ def delete_measurement(mid: int, request: Request, db: Session = Depends(get_db)
     return RedirectResponse("/measurements", status_code=302)
 
 
-# ---------- РЕКОМЕНДАЦИИ ----------
 @app.get("/recommendations", response_class=HTMLResponse)
 def recommendations(request: Request, db: Session = Depends(get_db)):
     user = get_user(request, db)
@@ -157,7 +168,6 @@ def recommendations(request: Request, db: Session = Depends(get_db)):
     })
 
 
-# ---------- БЭКАПЫ ----------
 @app.get("/admin/backup")
 def make_backup(request: Request, db: Session = Depends(get_db)):
     user = get_user(request, db)
@@ -175,7 +185,30 @@ def make_backup(request: Request, db: Session = Depends(get_db)):
     return {"backup": dst, "sha256": sha}
 
 
-# ---------- ОБ АВТОРЕ ----------
+@app.get("/admin/users", response_class=HTMLResponse)
+def admin_users(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    users = db.query(User).all()
+    return templates.TemplateResponse("users.html", {
+        "request": request, "user": user, "users": users
+    })
+
+
+@app.post("/admin/users/change_role")
+def change_role(request: Request, user_id: int = Form(...), role: str = Form(...),
+                db: Session = Depends(get_db)):
+    admin = get_user(request, db)
+    require_role(admin, ["admin"])
+    u = db.query(User).filter(User.id == user_id).first()
+    if u:
+        u.role = role
+        db.add(AuditLog(user_id=admin.id, action="change_role",
+                        details=f"user {u.username} -> {role}"))
+        db.commit()
+    return RedirectResponse("/admin/users", status_code=302)
+
+
 @app.get("/about", response_class=HTMLResponse)
 def about(request: Request, db: Session = Depends(get_db)):
     user = get_user(request, db)
@@ -184,7 +217,6 @@ def about(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse("about.html", {"request": request, "user": user})
 
 
-# ---------- ОБРАБОТКА 404 ----------
 @app.exception_handler(404)
 async def not_found(request: Request, exc):
     return templates.TemplateResponse("404.html", {"request": request}, status_code=404)
