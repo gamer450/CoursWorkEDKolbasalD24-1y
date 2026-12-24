@@ -32,6 +32,9 @@
         <a href="/measurements">Замеры</a>
         <a href="/recommendations">Рекомендации</a>
         <a href="/about">Об авторе</a>
+        {% if user.role == 'admin' %}<a href="/admin/users">Пользователи</a>{% endif %}
+        {% if user.role == 'admin' %}<a href="/admin/backups">Бэкапы</a>{% endif %}
+        {% if user.role in ['admin', 'auditor'] %}<a href="/audit">Аудит</a>{% endif %}
         <a href="/logout">Выход ({{ user.username }})</a>
     </nav>
 </header>
@@ -65,7 +68,7 @@
 
     {% if user.role in ['admin', 'dispatcher', 'analyst'] %}
     <form class="toolbar" method="post" action="/measurements/add">
-        <input name="data_type" placeholder="Тип (order/route/...) " required>
+        <input name="data_type" placeholder="Тип (order/route/...)" required>
         <input name="source" placeholder="Источник (sqlite/cache/file)" required>
         <input name="elapsed_ms" type="number" step="0.01" placeholder="Время, мс" required>
         <button type="submit">Добавить замер</button>

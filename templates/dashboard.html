@@ -42,6 +42,8 @@
         <a href="/recommendations">Рекомендации</a>
         <a href="/about">Об авторе</a>
         {% if user.role == 'admin' %}<a href="/admin/users">Пользователи</a>{% endif %}
+        {% if user.role == 'admin' %}<a href="/admin/backups">Бэкапы</a>{% endif %}
+        {% if user.role in ['admin', 'auditor'] %}<a href="/audit">Аудит</a>{% endif %}
         <a href="/logout">Выход ({{ user.username }})</a>
     </nav>
 </header>
