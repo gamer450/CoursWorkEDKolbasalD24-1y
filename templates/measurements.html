@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Замеры — Экология данных</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 16px 32px;
+                 display: flex; justify-content: space-between; align-items: center; }
+        header h1 { margin: 0; font-size: 18px; }
+        header nav a { color: #cbd5e1; text-decoration: none; margin-left: 18px; font-size: 14px; }
+        .container { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
+        .toolbar { background: white; padding: 16px; border-radius: 10px; margin-bottom: 16px;
+                   display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        select, input, button { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
+        button { background: #0f172a; color: white; border: none; cursor: pointer; }
+        button:hover { background: #1e293b; }
+        table { width: 100%; border-collapse: collapse; background: white;
+                border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+        th { background: #f8fafc; font-size: 12px; color: #475569; text-transform: uppercase; }
+        .badge-red { background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+        .badge-green { background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+        .delete-btn { background: #dc2626; padding: 4px 10px; font-size: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Замеры времени доступа</h1>
+    <nav>
+        <a href="/dashboard">Дашборд</a>
+        <a href="/measurements">Замеры</a>
+        <a href="/recommendations">Рекомендации</a>
+        <a href="/about">Об авторе</a>
+        <a href="/logout">Выход ({{ user.username }})</a>
+    </nav>
+</header>
+
+<div class="container">
+    <form class="toolbar" method="get">
+        <select name="data_type">
+            <option value="">Все типы</option>
+            <option value="order" {% if data_type == 'order' %}selected{% endif %}>Заказ</option>
+            <option value="route" {% if data_type == 'route' %}selected{% endif %}>Маршрут</option>
+            <option value="tracking" {% if data_type == 'tracking' %}selected{% endif %}>Трекинг</option>
+            <option value="document" {% if data_type == 'document' %}selected{% endif %}>Документ</option>
+        </select>
+        <select name="source">
+            <option value="">Все источники</option>
+            <option value="sqlite" {% if source == 'sqlite' %}selected{% endif %}>SQLite</option>
+            <option value="cache" {% if source == 'cache' %}selected{% endif %}>Кэш</option>
+            <option value="file" {% if source == 'file' %}selected{% endif %}>Файл</option>
+        </select>
+        <select name="sort">
+            <option value="elapsed_ms" {% if sort == 'elapsed_ms' %}selected{% endif %}>По времени</option>
+            <option value="data_type" {% if sort == 'data_type' %}selected{% endif %}>По типу</option>
+            <option value="created_at" {% if sort == 'created_at' %}selected{% endif %}>По дате</option>
+        </select>
+        <select name="order">
+            <option value="desc" {% if order == 'desc' %}selected{% endif %}>Убывание</option>
+            <option value="asc" {% if order == 'asc' %}selected{% endif %}>Возрастание</option>
+        </select>
+        <button type="submit">Применить</button>
+    </form>
+
+    {% if user.role in ['admin', 'dispatcher', 'analyst'] %}
+    <form class="toolbar" method="post" action="/measurements/add">
+        <input name="data_type" placeholder="Тип (order/route/...) " required>
+        <input name="source" placeholder="Источник (sqlite/cache/file)" required>
+        <input name="elapsed_ms" type="number" step="0.01" placeholder="Время, мс" required>
+        <button type="submit">Добавить замер</button>
+    </form>
+    {% endif %}
+
+    <table>
+        <thead>
+        <tr><th>ID</th><th>Тип</th><th>Источник</th><th>Время, мс</th>
+            <th>Статус</th><th>Дата</th>{% if user.role == 'admin' %}<th></th>{% endif %}</tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+        <tr>
+            <td>{{ r.id }}</td>
+            <td>{{ r.data_type }}</td>
+            <td>{{ r.source }}</td>
+            <td>{{ r.elapsed_ms }}</td>
+            <td>{% if r.is_slow %}<span class="badge-red">медленный</span>
+                {% else %}<span class="badge-green">норма</span>{% endif %}</td>
+            <td>{{ r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else '' }}</td>
+            {% if user.role == 'admin' %}
+            <td>
+                <form method="post" action="/measurements/delete/{{ r.id }}" style="display:inline;">
+                    <button class="delete-btn" type="submit">Удалить</button>
+                </form>
+            </td>
+            {% endif %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>
