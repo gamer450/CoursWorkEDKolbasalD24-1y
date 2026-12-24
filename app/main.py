@@ -1,22 +1,190 @@
-from fastapi import FastAPI, Depends
+import os
+import shutil
+import hashlib
+from datetime import datetime
+from fastapi import FastAPI, Depends, Request, Form, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
+from passlib.context import CryptContext
+
 from app.database import engine, get_db
-from app.models import Base, Measurement
+from app.models import Base, User, Measurement, AuditLog
+from app.analytics import compute_metrics
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Logistics Data Access Time")
+templates = Jinja2Templates(directory="templates")
+pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-@app.get("/")
-def root():
-    return {"status": "ok", "message": "Система измерения времени доступа"}
 
-@app.get("/measurements")
-def list_measurements(db: Session = Depends(get_db)):
-    rows = db.query(Measurement).all()
-    return [
-        {"id": r.id, "data_type": r.data_type, "source": r.source,
-         "elapsed_ms": r.elapsed_ms, "is_slow": r.is_slow,
-         "created_at": r.created_at.isoformat() if r.created_at else None}
-        for r in rows
-    ]
+# ---------- ВСПОМОГАТЕЛЬНЫЕ ----------
+def get_user(request: Request, db: Session):
+    uid = request.cookies.get("user_id")
+    if not uid:
+        return None
+    return db.query(User).filter(User.id == int(uid)).first()
+
+
+def require_role(user, roles):
+    if not user or user.role not in roles:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
+
+
+# ---------- АВТОРИЗАЦИЯ ----------
+@app.get("/", response_class=HTMLResponse)
+def login_page(request: Request):
+    return templates.TemplateResponse("login.html", {"request": request})
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(...), password: str = Form(...),
+          db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == username).first()
+    if not user or not pwd.verify(password, user.password_hash):
+        return templates.TemplateResponse("login.html",
+            {"request": request, "error": "Неверный логин или пароль"})
+    resp = RedirectResponse("/dashboard", status_code=302)
+    resp.set_cookie("user_id", str(user.id), httponly=True)
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = RedirectResponse("/", status_code=302)
+    resp.delete_cookie("user_id")
+    return resp
+
+
+# ---------- ДАШБОРД ----------
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    if not user:
+        return RedirectResponse("/")
+    metrics = compute_metrics(db)
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request, "user": user, "m": metrics
+    })
+
+
+# ---------- API ДЛЯ ГРАФИКОВ ----------
+@app.get("/api/metrics")
+def api_metrics(db: Session = Depends(get_db)):
+    return compute_metrics(db)
+
+
+@app.get("/api/recent")
+def api_recent(db: Session = Depends(get_db)):
+    rows = db.query(Measurement).order_by(Measurement.created_at.desc()).limit(15).all()
+    return [{"id": r.id, "data_type": r.data_type, "source": r.source,
+             "elapsed_ms": r.elapsed_ms, "is_slow": r.is_slow,
+             "created_at": r.created_at.isoformat() if r.created_at else None}
+            for r in rows]
+
+
+# ---------- ТАБЛИЦА, ПОИСК, СОРТИРОВКА ----------
+@app.get("/measurements", response_class=HTMLResponse)
+def measurements_page(request: Request, db: Session = Depends(get_db),
+                      data_type: str = "", source: str = "",
+                      sort: str = "created_at", order: str = "desc"):
+    user = get_user(request, db)
+    if not user:
+        return RedirectResponse("/")
+    q = db.query(Measurement)
+    if data_type:
+        q = q.filter(Measurement.data_type == data_type)
+    if source:
+        q = q.filter(Measurement.source == source)
+    col = getattr(Measurement, sort, Measurement.created_at)
+    q = q.order_by(col.desc() if order == "desc" else col.asc())
+    rows = q.limit(200).all()
+    return templates.TemplateResponse("measurements.html", {
+        "request": request, "user": user, "rows": rows,
+        "data_type": data_type, "source": source,
+        "sort": sort, "order": order
+    })
+
+
+@app.post("/measurements/add")
+def add_measurement(request: Request, data_type: str = Form(...),
+                    source: str = Form(...), elapsed_ms: float = Form(...),
+                    db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin", "dispatcher", "analyst"])
+    m = Measurement(data_type=data_type, source=source, elapsed_ms=elapsed_ms,
+                    threshold_ms=200.0, is_slow=1 if elapsed_ms > 200 else 0,
+                    user_id=user.id)
+    db.add(m)
+    db.add(AuditLog(user_id=user.id, action="add_measurement",
+                    details=f"{data_type} {elapsed_ms}ms"))
+    db.commit()
+    return RedirectResponse("/measurements", status_code=302)
+
+
+@app.post("/measurements/delete/{mid}")
+def delete_measurement(mid: int, request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    m = db.query(Measurement).filter(Measurement.id == mid).first()
+    if m:
+        db.delete(m)
+        db.add(AuditLog(user_id=user.id, action="delete_measurement", details=f"id={mid}"))
+        db.commit()
+    return RedirectResponse("/measurements", status_code=302)
+
+
+# ---------- РЕКОМЕНДАЦИИ ----------
+@app.get("/recommendations", response_class=HTMLResponse)
+def recommendations(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    if not user:
+        return RedirectResponse("/")
+    m = compute_metrics(db)
+    recs = []
+    for t in m["by_type"]:
+        if t["avg_ms"] > 200:
+            recs.append(f"Тип «{t['type']}»: среднее {t['avg_ms']} мс — добавить индекс или кэш.")
+    if m["slow_pct"] > 20:
+        recs.append(f"Доля медленных {m['slow_pct']}% — пересмотреть схему хранения.")
+    effect = {
+        "saved_pct": "30–40%",
+        "saved_ms": round(sum(t["avg_ms"] for t in m["by_type"] if t["avg_ms"] > 200), 2)
+    }
+    return templates.TemplateResponse("recommendations.html", {
+        "request": request, "user": user, "recs": recs, "effect": effect
+    })
+
+
+# ---------- БЭКАПЫ ----------
+@app.get("/admin/backup")
+def make_backup(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    require_role(user, ["admin"])
+    os.makedirs("backups", exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    src = "logistics.db"
+    dst = f"backups/backup_{ts}.db"
+    shutil.copy(src, dst)
+    sha = hashlib.sha256(open(dst, "rb").read()).hexdigest()
+    open(f"backups/backup_{ts}.sha256", "w").write(sha)
+    db.add(AuditLog(user_id=user.id, action="backup",
+                    details=f"{dst} sha256={sha[:12]}..."))
+    db.commit()
+    return {"backup": dst, "sha256": sha}
+
+
+# ---------- ОБ АВТОРЕ ----------
+@app.get("/about", response_class=HTMLResponse)
+def about(request: Request, db: Session = Depends(get_db)):
+    user = get_user(request, db)
+    if not user:
+        return RedirectResponse("/")
+    return templates.TemplateResponse("about.html", {"request": request, "user": user})
+
+
+# ---------- ОБРАБОТКА 404 ----------
+@app.exception_handler(404)
+async def not_found(request: Request, exc):
+    return templates.TemplateResponse("404.html", {"request": request}, status_code=404)

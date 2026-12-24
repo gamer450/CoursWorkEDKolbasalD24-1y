@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Вход — Экология данных</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5;
+               display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+        .card { background: white; padding: 32px; border-radius: 12px; width: 360px;
+                box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+        h2 { margin: 0 0 20px; color: #0f172a; }
+        input { width: 100%; padding: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;
+                border-radius: 6px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; background: #0f172a; color: white;
+                 border: none; border-radius: 6px; cursor: pointer; font-size: 15px; }
+        button:hover { background: #1e293b; }
+        .error { color: #dc2626; margin-bottom: 12px; }
+        .hint { font-size: 12px; color: #64748b; margin-top: 16px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2>Вход в систему</h2>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+        <input name="username" placeholder="Логин" required autofocus>
+        <input name="password" type="password" placeholder="Пароль" required>
+        <button type="submit">Войти</button>
+    </form>
+    <div class="hint">
+        Тестовые аккаунты:<br>
+        admin / admin123<br>
+        dispatcher / disp123<br>
+        analyst / anal123<br>
+        auditor / aud123
+    </div>
+</div>
+</body>
+</html>

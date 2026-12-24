@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Дашборд — Экология данных</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 16px 32px;
+                 display: flex; justify-content: space-between; align-items: center; }
+        header h1 { margin: 0; font-size: 18px; }
+        header nav a { color: #cbd5e1; text-decoration: none; margin-left: 18px; font-size: 14px; }
+        header nav a:hover { color: white; }
+        .container { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
+        .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+        .card { background: white; border-radius: 10px; padding: 20px;
+                box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .card h3 { margin: 0 0 8px; font-size: 12px; color: #64748b;
+                   text-transform: uppercase; letter-spacing: .5px; }
+        .card .value { font-size: 30px; font-weight: 700; }
+        .card .sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+        .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .chart-box { background: white; border-radius: 10px; padding: 20px;
+                     box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        .chart-box h3 { margin: 0 0 12px; font-size: 14px; color: #334155; }
+        table { width: 100%; border-collapse: collapse; background: white;
+                border-radius: 10px; overflow: hidden; }
+        th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+        th { background: #f8fafc; font-size: 12px; color: #475569; text-transform: uppercase; }
+        .badge-red { background: #fee2e2; color: #b91c1c; padding: 2px 8px;
+                     border-radius: 6px; font-size: 12px; }
+        .badge-green { background: #dcfce7; color: #166534; padding: 2px 8px;
+                       border-radius: 6px; font-size: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Экология данных — время доступа</h1>
+    <nav>
+        <a href="/dashboard">Дашборд</a>
+        <a href="/measurements">Замеры</a>
+        <a href="/recommendations">Рекомендации</a>
+        <a href="/about">Об авторе</a>
+        <a href="/logout">Выход ({{ user.username }})</a>
+    </nav>
+</header>
+
+<div class="container">
+    <div class="cards">
+        <div class="card">
+            <h3>Индекс токсичности</h3>
+            <div class="value" id="toxicity" style="color: #dc2626;">{{ m.toxicity_index }}</div>
+            <div class="sub">0 — идеально, 10 — критично</div>
+        </div>
+        <div class="card">
+            <h3>Всего замеров</h3>
+            <div class="value">{{ m.total }}</div>
+        </div>
+        <div class="card">
+            <h3>Среднее время</h3>
+            <div class="value">{{ m.avg_ms }} <span style="font-size:14px;">мс</span></div>
+        </div>
+        <div class="card">
+            <h3>Медленные запросы</h3>
+            <div class="value">{{ m.slow_count }}</div>
+            <div class="sub">доля {{ m.slow_pct }}%</div>
+        </div>
+    </div>
+
+    <div class="chart-row">
+        <div class="chart-box">
+            <h3>Среднее время по типам данных, мс</h3>
+            <canvas id="typeChart"></canvas>
+        </div>
+        <div class="chart-box">
+            <h3>Среднее время по источникам, мс</h3>
+            <canvas id="sourceChart"></canvas>
+        </div>
+    </div>
+
+    <h2 style="font-size:16px;">Последние замеры</h2>
+    <table>
+        <thead>
+        <tr><th>ID</th><th>Тип</th><th>Источник</th><th>Время, мс</th><th>Статус</th><th>Дата</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+    </table>
+</div>
+
+<script>
+async function load() {
+    const m = await fetch('/api/metrics').then(r => r.json());
+
+    new Chart(document.getElementById('typeChart'), {
+        type: 'bar',
+        data: {
+            labels: m.by_type.map(x => x.type),
+            datasets: [{ label: 'Среднее, мс', data: m.by_type.map(x => x.avg_ms),
+                         backgroundColor: '#3b82f6' }]
+        }
+    });
+
+    new Chart(document.getElementById('sourceChart'), {
+        type: 'bar',
+        data: {
+            labels: m.by_source.map(x => x.source),
+            datasets: [{ label: 'Среднее, мс', data: m.by_source.map(x => x.avg_ms),
+                         backgroundColor: '#10b981' }]
+        }
+    });
+
+    const rows = await fetch('/api/recent').then(r => r.json());
+    document.getElementById('rows').innerHTML = rows.map(r => `
+        <tr>
+            <td>${r.id}</td>
+            <td>${r.data_type}</td>
+            <td>${r.source}</td>
+            <td>${r.elapsed_ms}</td>
+            <td>${r.is_slow ? '<span class="badge-red">медленный</span>' : '<span class="badge-green">норма</span>'}</td>
+            <td>${(r.created_at || '').replace('T', ' ').slice(0, 16)}</td>
+        </tr>
+    `).join('');
+}
+load();
+</script>
+</body>
+</html>
