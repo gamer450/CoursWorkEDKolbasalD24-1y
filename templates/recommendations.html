@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Рекомендации</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f0f2f5; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 16px 32px;
+                 display: flex; justify-content: space-between; align-items: center; }
+        header nav a { color: #cbd5e1; text-decoration: none; margin-left: 18px; font-size: 14px; }
+        .container { max-width: 900px; margin: 24px auto; padding: 0 24px; }
+        .card { background: white; padding: 20px; border-radius: 10px; margin-bottom: 16px;
+                box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+        ul { margin: 0; padding-left: 20px; }
+        li { margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Рекомендации по повышению экологичности</h1>
+    <nav>
+        <a href="/dashboard">Дашборд</a>
+        <a href="/measurements">Замеры</a>
+        <a href="/recommendations">Рекомендации</a>
+        <a href="/about">Об авторе</a>
+        <a href="/logout">Выход ({{ user.username }})</a>
+    </nav>
+</header>
+
+<div class="container">
+    <div class="card">
+        <h2>Обнаруженные проблемы</h2>
+        {% if recs %}
+        <ul>
+            {% for r in recs %}<li>{{ r }}</li>{% endfor %}
+        </ul>
+        {% else %}
+        <p>Критичных проблем не обнаружено.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Прогнозируемый эффект</h2>
+        <p>Снижение интегрального индекса токсичности: <b>{{ effect.saved_pct }}</b></p>
+        <p>Высвобождаемое время ожидания (суммарно по «медленным» типам): <b>{{ effect.saved_ms }} мс</b></p>
+    </div>
+</div>
+</body>
+</html>
